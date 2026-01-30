@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Emergency Voice Detection</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 500px; margin: 0 auto; padding: 20px; }
+        button { padding: 10px 20px; font-size: 16px; margin: 10px; }
+        #status { margin: 20px 0; padding: 15px; border-radius: 5px; }
+    </style>
+</head>
+<body>
+    <h1>Emergency Voice Detection</h1>
+    <div id="status">Ready to start listening...</div>
+    <div id="locationStatus">Location: Not acquired</div>
+    
+    <button id="startBtn">Start Listening</button>
+    <button id="stopBtn" disabled>Stop Listening</button>
+
+    <script>
+        let currentLocation = null;
+        
+        // Get GPS location when page loads
+        window.onload = function() {
+            getLocation();
+        };
+
+        function getLocation() {
+            if (navigator.geolocation) {
+                navigator.geolocation.watchPosition(
+                    (position) => {
+                        currentLocation = {
+                            lat: position.coords.latitude,
+                            lng: position.coords.longitude,
+                            accuracy: position.coords.accuracy
+                        };
+                        document.getElementById('locationStatus').innerHTML = 
+                            `Location: Acquired (Accuracy: ${Math.round(currentLocation.accuracy)} meters)`;
+                        // Send to server periodically (every 30 seconds)
+                        sendLocationToServer();
+                    },
+                    (error) => {
+                        console.error("Geolocation error:", error);
+                        document.getElementById('locationStatus').innerHTML = 
+                            "Location: Error - " + error.message;
+                    },
+                    { 
+                        enableHighAccuracy: true,
+                        maximumAge: 10000,
+                        timeout: 5000
+                    }
+                );
+            } else {
+                document.getElementById('locationStatus').innerHTML = 
+                    "Location: Geolocation not supported";
+            }
+        }
+
+        function sendLocationToServer() {
+            if (!currentLocation) return;
+            
+            fetch('/update_location', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(currentLocation)
+            }).catch(err => console.error("Location update failed:", err));
+        }
+
+        // Start/Stop button handlers
+        document.getElementById('startBtn').addEventListener('click', () => {
+            fetch('/start_listening', { method: 'POST' })
+                .then(response => response.json())
+                .then(data => {
+                    document.getElementById('status').innerHTML = "Listening for emergencies...";
+                    document.getElementById('startBtn').disabled = true;
+                    document.getElementById('stopBtn').disabled = false;
+                });
+        });
+
+        document.getElementById('stopBtn').addEventListener('click', () => {
+            fetch('/stop_listening', { method: 'POST' })
+                .then(response => response.json())
+                .then(data => {
+                    document.getElementById('status').innerHTML = "Monitoring stopped";
+                    document.getElementById('startBtn').disabled = false;
+                    document.getElementById('stopBtn').disabled = true;
+                });
+        });
+
+        // Update location every 30 seconds
+        setInterval(sendLocationToServer, 30000);
+    </script>
+</body>
+</html>
